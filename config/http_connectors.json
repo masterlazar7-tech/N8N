@@ -1,0 +1,13 @@
+[
+  {
+    "name": "spiffy",
+    "description": "Spiffy checkout: orders and subscriptions sold through Spiffy checkouts",
+    "base_url_env": "SPIFFY_API_URL",
+    "auth": {"type": "bearer", "token_env": "SPIFFY_API_TOKEN"},
+    "_note": "Endpoint paths are placeholders. Replace them with the paths from Spiffy's API documentation for this account before going live.",
+    "tools": [
+      {"name": "spiffy_find_orders", "description": "Find the customer's Spiffy orders and subscriptions by email.",
+       "path": "/orders", "query": {"email": "Customer email"}}
+    ]
+  }
+]

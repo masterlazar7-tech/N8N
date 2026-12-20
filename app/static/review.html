@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Support replies – review</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2330; --muted:#667085; --line:#e3e6eb; --accent:#2457d6;
+          --ok:#1f7a4d; --warn:#a15c00; --bad:#b42318; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
+  header { display:flex; gap:12px; align-items:center; padding:12px 20px; background:var(--card); border-bottom:1px solid var(--line); }
+  header h1 { font-size:16px; margin:0 auto 0 0; }
+  input, textarea, select, button { font:inherit; }
+  input, textarea, select { border:1px solid var(--line); border-radius:6px; padding:6px 8px; background:#fff; }
+  button { border:1px solid var(--line); border-radius:6px; padding:6px 12px; background:#fff; cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  main { display:grid; grid-template-columns: 340px 1fr; gap:16px; padding:16px 20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px; }
+  .runs { max-height: calc(100vh - 110px); overflow:auto; padding:0; }
+  .run { padding:10px 14px; border-bottom:1px solid var(--line); cursor:pointer; }
+  .run:hover, .run.sel { background:#eef3ff; }
+  .run .subj { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .meta { color:var(--muted); font-size:12px; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:99px; font-size:12px; border:1px solid var(--line); }
+  .auto_send { color:var(--ok); } .human_review { color:var(--warn); } .escalate { color:var(--bad); }
+  pre { white-space:pre-wrap; margin:0; font:13px/1.5 ui-monospace, Consolas, monospace; }
+  textarea { width:100%; }
+  h2 { font-size:14px; margin:0 0 8px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .stack > * + * { margin-top:12px; }
+  ul { margin:4px 0; padding-left:18px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  #toast { position:fixed; bottom:16px; right:16px; background:var(--ink); color:#fff; padding:8px 14px; border-radius:6px; display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Support replies – review</h1>
+  <input id="key" type="password" placeholder="Service API key" size="24">
+  <button onclick="saveKey()">Save key</button>
+  <button onclick="loadRuns()">Refresh</button>
+</header>
+<main>
+  <div class="card runs" id="runs"></div>
+  <div class="stack">
+    <div class="card" id="detail"><span class="meta">Select a run on the left.</span></div>
+    <div class="grid2">
+      <div class="card stack">
+        <h2>Teach the agents</h2>
+        <textarea id="instruction" rows="3" placeholder="e.g. Never promise a delivery date; say 'we'll email tracking as soon as it ships'."></textarea>
+        <button class="primary" onclick="sendInstruction()">Add as rule</button>
+      </div>
+      <div class="card">
+        <h2>Learned rules</h2>
+        <div id="rules"></div>
+      </div>
+    </div>
+  </div>
+</main>
+<div id="toast"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let current = null;
+let canSend = false;
+$("key").value = localStorage.getItem("apiKey") || "";
+
+function saveKey() { localStorage.setItem("apiKey", $("key").value); init(); }
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.style.display = "block"; setTimeout(() => t.style.display = "none", 3000); }
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { ...opts, headers: { "Content-Type": "application/json", "X-API-Key": localStorage.getItem("apiKey") || "", ...(opts.headers || {}) } });
+  if (!res.ok) { const msg = `${res.status}: ${await res.text()}`; toast(msg); throw new Error(msg); }
+  return res.json();
+}
+
+async function loadRuns() {
+  const runs = await api("/v1/runs?limit=100");
+  $("runs").innerHTML = runs.map(r => `
+    <div class="run ${current === r.id ? "sel" : ""}" onclick="openRun('${r.id}')">
+      <div class="subj">${esc(r.subject || "(no subject)")}</div>
+      <div class="meta">${esc(r.from_email)} · ${esc(r.intent || "")}</div>
+      <div class="meta"><span class="pill ${esc(r.action)}">${esc(r.action || r.status)}</span>
+        ${r.feedback ? `<span class="pill">${esc(r.feedback)}</span>` : ""}
+        ${esc(new Date(r.created_at).toLocaleString())}</div>
+    </div>`).join("") || `<div class="run meta">No runs yet.</div>`;
+}
+
+async function openRun(id) {
+  current = id;
+  const run = await api(`/v1/runs/${id}`);
+  const r = run.result, e = run.email, d = r.draft || {}, rv = r.review || {}, t = r.triage || {};
+  const list = (xs) => (xs && xs.length) ? `<ul>${xs.map(x => `<li>${esc(typeof x === "string" ? x : (x.fact ? `${x.fact} — ${x.source}` : `${x.kind}: ${x.detail}`))}</li>`).join("")}</ul>` : `<span class="meta">none</span>`;
+  $("detail").innerHTML = `
+    <div class="stack">
+      <div class="row"><span class="pill ${esc(r.decision?.action)}">${esc(r.decision?.action)}</span>
+        <span class="meta">${esc((r.decision?.reasons || []).join(" · "))}</span></div>
+      <div class="grid2">
+        <div><h2>Customer email</h2><div class="meta">${esc(e.from_name)} &lt;${esc(e.from_email)}&gt; · ${esc(e.subject)}</div><pre>${esc(e.body)}</pre></div>
+        <div><h2>Triage</h2><div class="meta">${esc(t.intent)} · ${esc(t.sentiment)} · ${esc(t.urgency)}</div><p>${esc(t.summary)}</p>
+          <h2>Facts found</h2>${list(r.research?.facts)}
+          <h2>Reviewer (${esc(rv.verdict)}, confidence ${esc(rv.confidence)})</h2>${list(rv.issues)}
+          <h2>Staff actions needed</h2>${list(d.human_actions)}</div>
+      </div>
+      ${r.error ? `<div class="escalate">Error: ${esc(r.error)}</div>` : ""}
+      <div><h2>Draft reply — edit before sending if needed</h2>
+        <textarea id="reply" rows="14">${esc(d.body)}</textarea></div>
+      <textarea id="comment" rows="2" placeholder="Why did you change it? (helps the learning agent)"></textarea>
+      <div class="row">
+        <label id="sendWrap" style="display:${canSend ? "inline" : "none"}"><input type="checkbox" id="send" checked> Send to customer</label>
+        <button class="primary" onclick="sendFeedback('approve')">Approve as is</button>
+        <button onclick="sendFeedback('correct')">Save my corrected version</button>
+        <button onclick="sendFeedback('reject')">Reject</button>
+      </div>
+    </div>`;
+  loadRuns();
+}
+
+async function sendFeedback(action) {
+  const body = { run_id: current, action, comment: $("comment").value || null,
+                 send: canSend && action !== "reject" && $("send").checked };
+  if (action === "correct") body.final_reply = $("reply").value;
+  const out = await api("/v1/feedback", { method: "POST", body: JSON.stringify(body) });
+  const added = out.learning?.rules_added?.length || 0;
+  toast(`Saved (${action})${out.sent ? ", sent to customer" : ""}. ${added ? added + " rule(s) proposed." : ""}`);
+  loadRuns(); loadRules();
+}
+
+async function sendInstruction() {
+  const text = $("instruction").value.trim();
+  if (!text) return;
+  const out = await api("/v1/memory/instructions", { method: "POST", body: JSON.stringify({ text }) });
+  $("instruction").value = "";
+  toast(out.summary || "Rule added");
+  loadRules();
+}
+
+async function loadRules() {
+  const rules = (await api("/v1/memory/rules")).filter(r => r.status !== "retired");
+  $("rules").innerHTML = rules.map(r => `
+    <div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0">
+      <div><span class="pill">${esc(r.status)}</span> <span class="meta">${esc(r.scope)}</span><br>${esc(r.text)}</div>
+      <div class="row">
+        ${r.status === "pending" ? `<button onclick="setRule(${r.id},'active')">Activate</button>` : ""}
+        <button onclick="setRule(${r.id},'retired')">Retire</button>
+      </div>
+    </div>`).join("") || `<span class="meta">No learned rules yet.</span>`;
+}
+
+async function setRule(id, status) {
+  await api(`/v1/memory/rules/${id}?status=${status}`, { method: "POST" });
+  loadRules();
+}
+
+async function init() {
+  try { canSend = (await api("/v1/status")).send_via_webhook; } catch (e) { return; }
+  loadRuns(); loadRules();
+}
+if ($("key").value) init();
+</script>
+</body>
+</html>

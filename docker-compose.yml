@@ -1,0 +1,33 @@
+services:
+  agents:
+    build: .
+    env_file: .env
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data/knowledge:/srv/data/knowledge      # edit the knowledge base without rebuilding
+      - ./data/brand_voice:/srv/data/brand_voice
+      - agents-memory:/srv/memory
+    environment:
+      MEMORY_DB_URL: ${MEMORY_DB_URL:-sqlite:////srv/memory/memory.db}
+    restart: unless-stopped
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    ports:
+      - "5678:5678"
+    environment:
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"       # workflows read the variables below
+      AGENTS_URL: http://agents:8000
+      AGENTS_PUBLIC_URL: ${AGENTS_PUBLIC_URL:-http://localhost:8000}
+      SUPPORT_FROM_EMAIL: ${SUPPORT_FROM_EMAIL}
+      REVIEW_INBOX: ${REVIEW_INBOX}
+      GENERIC_TIMEZONE: ${GENERIC_TIMEZONE:-UTC}
+    volumes:
+      - n8n-data:/home/node/.n8n
+      - ./n8n:/workflows:ro
+    restart: unless-stopped
+
+volumes:
+  agents-memory:
+  n8n-data:

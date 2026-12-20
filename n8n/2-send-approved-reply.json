@@ -1,0 +1,72 @@
+{
+  "name": "Support replies – send approved reply",
+  "nodes": [
+    {
+      "id": "s1",
+      "name": "Approved on review page",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "support-send",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "support-send",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ME",
+          "name": "Send webhook secret"
+        }
+      }
+    },
+    {
+      "id": "s2",
+      "name": "Send reply to customer",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "fromEmail": "={{ $env.SUPPORT_FROM_EMAIL }}",
+        "toEmail": "={{ $json.body.to_email }}",
+        "subject": "={{ $json.body.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.body.body }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "id": "REPLACE_ME",
+          "name": "Support SMTP"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Approved on review page": {
+      "main": [
+        [
+          {
+            "node": "Send reply to customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

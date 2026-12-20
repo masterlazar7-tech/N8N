@@ -1,0 +1,16 @@
+{
+  "orders": [
+    {"id": 10452, "number": "10452", "status": "processing", "date_created": "2026-12-11T14:02:00",
+     "date_paid": "2026-12-11T14:02:30", "date_completed": null, "total": "249.00", "currency": "USD",
+     "payment_method_title": "Credit card (Stripe)", "billing_email": "jane.doe@example.com", "shipping_country": "US",
+     "items": [{"name": "TrailLite 2 Tent", "quantity": 1, "total": "249.00"}],
+     "shipping_methods": ["Free standard shipping"], "refunds": [], "customer_note": "",
+     "notes": [{"date": "2026-12-12T09:00:00", "note": "Item on backorder - waiting for supplier restock.", "customer_note": false}]},
+    {"id": 10388, "number": "10388", "status": "completed", "date_created": "2026-12-01T10:15:00",
+     "date_paid": "2026-12-01T10:15:40", "date_completed": "2026-12-08T16:40:00", "total": "79.00", "currency": "USD",
+     "payment_method_title": "PayPal", "billing_email": "mark.lee@example.com", "shipping_country": "US",
+     "items": [{"name": "Ember Camp Stove", "quantity": 1, "total": "79.00"}],
+     "shipping_methods": ["Standard shipping"], "refunds": [], "customer_note": "",
+     "notes": [{"date": "2026-12-03T08:20:00", "note": "Shipped via USPS, tracking 9400111899223817265432", "customer_note": true}]}
+  ]
+}

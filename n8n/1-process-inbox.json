@@ -1,0 +1,256 @@
+{
+  "name": "Support replies – process inbox",
+  "nodes": [
+    {
+      "id": "n1",
+      "name": "New support email",
+      "type": "n8n-nodes-base.emailReadImap",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "mailbox": "INBOX",
+        "postProcessAction": "read",
+        "format": "resolved",
+        "options": {}
+      },
+      "credentials": {
+        "imap": {
+          "id": "REPLACE_ME",
+          "name": "Support inbox IMAP"
+        }
+      }
+    },
+    {
+      "id": "n2",
+      "name": "Build agent request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Turns an IMAP (or Gmail) message into the agents' EmailIn shape.\nreturn $input.all().map(({ json: m }) => {\n  let fromEmail = '', fromName = '';\n  if (m.from && m.from.value && m.from.value[0]) {          // IMAP \"resolved\" format\n    fromEmail = m.from.value[0].address || '';\n    fromName = m.from.value[0].name || '';\n  } else if (typeof m.from === 'string') {                  // \"Name <a@b.com>\"\n    const match = m.from.match(/<([^>]+)>/);\n    fromEmail = match ? match[1] : m.from.trim();\n    fromName = m.from.replace(/<[^>]+>/, '').replace(/\"/g, '').trim();\n  }\n  const html = m.html || m.textHtml || '';\n  const body = m.text || m.textPlain || html.replace(/<style[\\s\\S]*?<\\/style>/gi, '').replace(/<[^>]+>/g, ' ');\n  return { json: {\n    message_id: m.messageId || (m.headers && m.headers['message-id']) || (m.metadata && m.metadata['message-id']) || null,\n    thread_id: m.inReplyTo || m.threadId || null,\n    from_email: fromEmail,\n    from_name: fromName || null,\n    to_email: (m.to && (m.to.text || m.to)) || null,\n    subject: m.subject || '',\n    body: (body || '').trim(),\n    received_at: m.date ? new Date(m.date).toISOString() : null,\n  } };\n});"
+      }
+    },
+    {
+      "id": "n3",
+      "name": "Ask the agents",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.AGENTS_URL }}/v1/process",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ME",
+          "name": "Support agents API key"
+        }
+      }
+    },
+    {
+      "id": "n4",
+      "name": "Auto-send?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "n4-c",
+              "leftValue": "={{ $json.decision.action }}",
+              "rightValue": "auto_send",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n5",
+      "name": "Send reply to customer",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        900,
+        180
+      ],
+      "parameters": {
+        "fromEmail": "={{ $env.SUPPORT_FROM_EMAIL }}",
+        "toEmail": "={{ $('Build agent request').item.json.from_email }}",
+        "subject": "={{ $json.draft.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.draft.body }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "id": "REPLACE_ME",
+          "name": "Support SMTP"
+        }
+      }
+    },
+    {
+      "id": "n6",
+      "name": "Needs a person?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        900,
+        420
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "n6-c",
+              "leftValue": "={{ $json.decision.action }}",
+              "rightValue": "ignore",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n7",
+      "name": "Send draft to support team",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1140,
+        400
+      ],
+      "parameters": {
+        "fromEmail": "={{ $env.SUPPORT_FROM_EMAIL }}",
+        "toEmail": "={{ $env.REVIEW_INBOX }}",
+        "subject": "=[{{ $json.decision.action }}] {{ $('Build agent request').item.json.subject }}",
+        "emailFormat": "text",
+        "text": "=Customer: {{ $('Build agent request').item.json.from_email }}\nDecision: {{ $json.decision.action }}\nWhy: {{ ($json.decision.reasons || []).join('; ') }}\nStaff actions: {{ (($json.draft || {}).human_actions || []).join('; ') || 'none' }}\n\nReview, edit and send: {{ $env.AGENTS_PUBLIC_URL }}/review  (run {{ $json.run_id }})\n\n----- Draft -----\n{{ ($json.draft || {}).body || '(no draft: ' + ($json.error || 'see run') + ')' }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "id": "REPLACE_ME",
+          "name": "Support SMTP"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "New support email": {
+      "main": [
+        [
+          {
+            "node": "Build agent request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build agent request": {
+      "main": [
+        [
+          {
+            "node": "Ask the agents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask the agents": {
+      "main": [
+        [
+          {
+            "node": "Auto-send?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Auto-send?": {
+      "main": [
+        [
+          {
+            "node": "Send reply to customer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Needs a person?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs a person?": {
+      "main": [
+        [
+          {
+            "node": "Send draft to support team",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

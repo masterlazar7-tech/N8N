@@ -1,0 +1,10 @@
+{
+  "contacts": [
+    {"contact": {"email": "jane.doe@example.com", "firstname": "Jane", "lastname": "Doe", "lifecyclestage": "customer", "createdate": "2024-05-02"},
+     "tickets": []},
+    {"contact": {"email": "mark.lee@example.com", "firstname": "Mark", "lastname": "Lee", "lifecyclestage": "customer", "createdate": "2026-11-28"},
+     "tickets": [{"subject": "Stove ignition question", "hs_pipeline_stage": "closed", "createdate": "2026-12-09"}]},
+    {"contact": {"email": "anna.k@example.com", "firstname": "Anna", "lastname": "Kowalski", "lifecyclestage": "customer", "createdate": "2025-03-14"},
+     "tickets": []}
+  ]
+}

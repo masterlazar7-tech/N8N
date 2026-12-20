@@ -1,0 +1,7 @@
+{
+  "transactions": [
+    {"transaction_id": "7XK12345AB678901C", "transaction_status": "S", "transaction_amount": {"currency_code": "USD", "value": "79.00"},
+     "transaction_initiation_date": "2026-12-01T10:15:40Z", "transaction_subject": "Northwind order 10388"}
+  ],
+  "orders": []
+}

@@ -1,0 +1,6 @@
+{
+  "contacts": [
+    {"contact": {"firstName": "Jane", "lastName": "Doe", "email": "jane.doe@example.com", "tags": ["newsletter", "vip"], "source": "website"},
+     "opportunities": []}
+  ]
+}
